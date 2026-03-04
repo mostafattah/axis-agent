@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AXIS — Daily Task Agent</title>
+
+<!-- PWA Meta -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#6ee7b7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AXIS">
+<link rel="apple-touch-icon" href="icons/icon-192x192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="AXIS">
+
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #16161f;
+    --border: rgba(255,255,255,0.07);
+    --accent: #6ee7b7;
+    --accent2: #818cf8;
+    --accent3: #f472b6;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --danger: #f87171;
+    --safe-top: env(safe-area-inset-top);
+    --safe-bottom: env(safe-area-inset-bottom);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+    padding-top: var(--safe-top);
+    padding-bottom: var(--safe-bottom);
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(110,231,183,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(110,231,183,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ---- APP SHELL ---- */
+  .app {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* ---- HEADER ---- */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.3rem;
+    letter-spacing: -0.04em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .logo-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.75); }
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .date-badge {
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 3px;
+  }
+
+  .tab-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .tab-btn.active {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+
+  /* ---- VIEWS ---- */
+  .view { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+  .view.active { display: flex; }
+
+  /* ---- CHAT VIEW ---- */
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 14px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chat-messages::-webkit-scrollbar { width: 3px; }
+  .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .message {
+    display: flex;
+    gap: 8px;
+    animation: fadeSlideIn 0.25s ease forwards;
+  }
+
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.58rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    font-family: 'Syne', sans-serif;
+  }
+
+  .avatar.ai { background: linear-gradient(135deg, #6ee7b7, #818cf8); color: #0a0a0f; }
+  .avatar.user { background: linear-gradient(135deg, #f472b6, #818cf8); color: #0a0a0f; }
+
+  .bubble {
+    max-width: 80%;
+    padding: 9px 13px;
+    border-radius: 12px;
+    font-size: 0.77rem;
+    line-height: 1.65;
+  }
+
+  .message.ai .bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top-left-radius: 3px;
+  }
+
+  .message.user .bubble {
+    background: linear-gradient(135deg, rgba(110,231,183,0.12), rgba(129,140,248,0.12));
+    border: 1px solid rgba(110,231,183,0.18);
+    border-top-right-radius: 3px;
+  }
+
+  .thinking { display: flex; gap: 4px; align-items: center; padding: 3px 0; }
+  .thinking span {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--accent);
+    animation: bounce 1.2s ease-in-out infinite;
+  }
+  .thinking span:nth-child(2) { animation-delay: 0.15s; background: var(--accent2); }
+  .thinking span:nth-child(3) { animation-delay: 0.3s; background: var(--accent3); }
+
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  /* QUICK PROMPTS */
+  .quick-row {
+    padding: 8px 14px;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    flex-shrink: 0;
+    border-top: 1px solid var(--border);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .quick-row::-webkit-scrollbar { display: none; }
+
+  .quick-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    padding: 6px 11px;
+    border-radius: 20px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+
+  .quick-chip:active {
+    border-color: rgba(110,231,183,0.4);
+    color: var(--accent);
+    background: rgba(110,231,183,0.05);
+  }
+
+  /* CHAT INPUT */
+  .chat-input-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    flex-shrink: 0;
+    align-items: flex-end;
+  }
+
+  .chat-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 13px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    resize: none;
+    outline: none;
+    transition: border-color 0.2s;
+    min-height: 42px;
+    max-height: 100px;
+    line-height: 1.4;
+    -webkit-appearance: none;
+  }
+
+  .chat-input:focus { border-color: rgba(110,231,183,0.35); }
+  .chat-input::placeholder { color: var(--muted); }
+
+  .send-btn {
+    width: 42px; height: 42px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s, opacity 0.2s;
+    flex-shrink: 0;
+  }
+
+  .send-btn:active { transform: scale(0.92); }
+  .send-btn:disabled { opacity: 0.35; }
+  .send-btn svg { width: 15px; height: 15px; fill: #0a0a0f; }
+
+  /* ---- TASKS VIEW ---- */
+  .tasks-view-inner {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tasks-view-inner::-webkit-scrollbar { width: 3px; }
+  .tasks-view-inner::-webkit-scrollbar-thumb { background: var(--border); }
+
+  /* Stats row */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.3rem;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .stat-val.g { color: var(--accent); }
+  .stat-val.p { color: var(--accent2); }
+  .stat-val.pk { color: var(--accent3); }
+  .stat-val.y { color: #fbbf24; }
+
+  .stat-lbl {
+    font-size: 0.55rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-top: 3px;
+  }
+
+  /* Progress */
+  .progress-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.62rem;
+    color: var(--muted);
+    margin-bottom: 7px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .progress-bar {
+    height: 5px;
+    background: var(--surface2);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 5px;
+    transition: width 0.5s ease;
+  }
+
+  /* Filter row */
+  .filter-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filter-row::-webkit-scrollbar { display: none; }
+
+  .filter-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    padding: 5px 11px;
+    border-radius: 16px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .filter-btn.active {
+    background: rgba(110,231,183,0.1);
+    border-color: rgba(110,231,183,0.35);
+    color: var(--accent);
+  }
+
+  /* Task list */
+  .task-list { display: flex; flex-direction: column; gap: 6px; }
+
+  .task-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    transition: all 0.2s;
+  }
+
+  .task-check {
+    width: 17px; height: 17px;
+    border-radius: 5px;
+    border: 1.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+
+  .task-check.done {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .task-check.done::after {
+    content: '';
+    width: 8px; height: 5px;
+    border-left: 2px solid #0a0a0f;
+    border-bottom: 2px solid #0a0a0f;
+    transform: rotate(-45deg) translateY(-1px);
+    display: block;
+  }
+
+  .task-content { flex: 1; min-width: 0; }
+
+  .task-title {
+    font-size: 0.76rem;
+    line-height: 1.4;
+    color: var(--text);
+    word-break: break-word;
+  }
+
+  .task-title.done { text-decoration: line-through; color: var(--muted); }
+
+  .task-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .priority-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+  .priority-dot.high { background: var(--danger); }
+  .priority-dot.medium { background: #fbbf24; }
+  .priority-dot.low { background: var(--accent); }
+
+  .task-tag { font-size: 0.6rem; color: var(--muted); letter-spacing: 0.04em; }
+
+  .task-del {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.7rem;
+    padding: 2px 5px;
+    border-radius: 5px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+  }
+
+  .task-del:active { color: var(--danger); }
+
+  /* Add task bar */
+  .add-task-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+
+  .priority-sel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    padding: 0 8px;
+    border-radius: 9px;
+    outline: none;
+    cursor: pointer;
+    height: 40px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .add-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0 13px;
+    height: 40px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.76rem;
+    outline: none;
+    transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+
+  .add-input:focus { border-color: rgba(110,231,183,0.35); }
+  .add-input::placeholder { color: var(--muted); }
+
+  .add-btn {
+    background: rgba(110,231,183,0.12);
+    border: 1px solid rgba(110,231,183,0.25);
+    color: var(--accent);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    padding: 0 14px;
+    height: 40px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .add-btn:active { background: rgba(110,231,183,0.22); }
+
+  /* Empty */
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.72rem;
+    line-height: 1.7;
+    padding: 30px 20px;
+  }
+
+  /* NOTIFICATION */
+  .notif {
+    position: fixed;
+    bottom: calc(80px + var(--safe-bottom));
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 20px;
+    padding: 9px 18px;
+    font-size: 0.72rem;
+    color: var(--accent);
+    z-index: 999;
+    opacity: 0;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .notif.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Install banner */
+  .install-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: rgba(110,231,183,0.08);
+    border-bottom: 1px solid rgba(110,231,183,0.2);
+    font-size: 0.7rem;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .install-banner.show { display: flex; }
+
+  .install-text { color: var(--text); flex: 1; }
+  .install-text span { color: var(--accent); font-weight: 600; }
+
+  .install-btn {
+    background: var(--accent);
+    color: #0a0a0f;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.2s;
+  }
+
+  .install-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.9rem;
+    padding: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- INSTALL BANNER -->
+  <div class="install-banner" id="installBanner">
+    <div class="install-text">Add <span>AXIS</span> to home screen for app-like experience</div>
+    <button class="install-btn" id="installBtn">Install</button>
+    <button class="install-close" onclick="document.getElementById('installBanner').classList.remove('show')">✕</button>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-dot"></div>
+      AXIS
+    </div>
+    <div class="header-right">
+      <div class="date-badge" id="dateBadge"></div>
+      <div class="tab-bar">
+        <button class="tab-btn active" onclick="switchTab('chat')">Chat</button>
+        <button class="tab-btn" onclick="switchTab('tasks')">Tasks</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CHAT VIEW -->
+  <div class="view active" id="view-chat">
+    <div class="chat-messages" id="chatMessages">
+      <div class="message ai">
+        <div class="avatar ai">AX</div>
+        <div class="bubble">Hey Mostafa 👋 I'm AXIS, your daily task agent. Ask me to plan your day, prioritize tasks, or think through anything on your plate. What's first?</div>
+      </div>
+    </div>
+    <div class="quick-row">
+      <button class="quick-chip" onclick="quickSend('Plan my day and prioritize my tasks')">📋 Plan day</button>
+      <button class="quick-chip" onclick="quickSend('What should I focus on right now?')">🎯 Focus</button>
+      <button class="quick-chip" onclick="quickSend('Give me a status report on my tasks')">📊 Status</button>
+      <button class="quick-chip" onclick="quickSend('Help me break down a complex task into steps')">🔨 Break down</button>
+      <button class="quick-chip" onclick="quickSend('Any productivity tips for today?')">⚡ Tips</button>
+    </div>
+    <div class="chat-input-bar">
+      <textarea class="chat-input" id="chatInput" placeholder="Ask me anything..." rows="1"></textarea>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- TASKS VIEW -->
+  <div class="view" id="view-tasks">
+    <div class="tasks-view-inner" id="tasksInner">
+      <div class="stats-row">
+        <div class="stat-card"><div class="stat-val g" id="sTotal">0</div><div class="stat-lbl">Total</div></div>
+        <div class="stat-card"><div class="stat-val p" id="sDone">0</div><div class="stat-lbl">Done</div></div>
+        <div class="stat-card"><div class="stat-val pk" id="sHigh">0</div><div class="stat-lbl">High</div></div>
+        <div class="stat-card"><div class="stat-val y" id="sPending">0</div><div class="stat-lbl">Pending</div></div>
+      </div>
+
+      <div class="progress-section">
+        <div class="progress-label">
+          <span>Completion</span>
+          <span id="pctLabel">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <button class="filter-btn active" onclick="setFilter('all', this)">All</button>
+        <button class="filter-btn" onclick="setFilter('pending', this)">Pending</button>
+        <button class="filter-btn" onclick="setFilter('done', this)">Done</button>
+        <button class="filter-btn" onclick="setFilter('high', this)">🔴 High</button>
+        <button class="filter-btn" onclick="setFilter('medium', this)">🟡 Medium</button>
+        <button class="filter-btn" onclick="setFilter('low', this)">🟢 Low</button>
+      </div>
+
+      <div class="task-list" id="taskList">
+        <div class="empty">No tasks yet.<br>Chat with AXIS to add tasks,<br>or use the input below.</div>
+      </div>
+    </div>
+
+    <div class="add-task-bar">
+      <select class="priority-sel" id="prioritySel">
+        <option value="medium">🟡</option>
+        <option value="high">🔴</option>
+        <option value="low">🟢</option>
+      </select>
+      <input class="add-input" id="newTaskInput" placeholder="Add a task..." onkeydown="if(event.key==='Enter') addTaskManual()">
+      <button class="add-btn" onclick="addTaskManual()">+ Add</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+// ---- STATE ----
+let tasks = [];
+let taskId = 0;
+let isThinking = false;
+let activeFilter = 'all';
+let conversationHistory = [];
+let deferredPrompt = null;
+
+const SYSTEM_PROMPT = `You are AXIS, a smart and efficient daily task agent for Mostafa, who works in Materials Management at ENI Congo. You help him plan his day, manage tasks, set priorities, and stay productive.
+
+TASK MANAGEMENT COMMANDS:
+When the user wants to add tasks, return them in this EXACT JSON format embedded in your response:
+[[TASKS: [{"title":"Task name","priority":"high|medium|low","tag":"category"}]]]
+
+Examples:
+- "Plan my day" → suggest tasks and include [[TASKS: [...]]]
+- Multiple tasks at once are fine
+
+RULES:
+- Be concise and practical. No fluff.
+- You know Mostafa works with SAP MM, inventory analysis, Power BI, and oil & gas supply chain.
+- Use professional but friendly tone.
+- When suggesting tasks, make them specific and actionable.
+- Priority: high = urgent/critical, medium = important, low = nice-to-have.`;
+
+// ---- INIT ----
+window.onload = () => {
+  updateDate();
+  updateStats();
+
+  // PWA install prompt
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById('installBanner').classList.add('show');
+  });
+
+  document.getElementById('installBtn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    document.getElementById('installBanner').classList.remove('show');
+    if (outcome === 'accepted') showNotif('AXIS installed! ✓');
+  });
+
+  // Service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
+  }
+
+  // Auto-resize textarea
+  const input = document.getElementById('chatInput');
+  input.addEventListener('input', function() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 100) + 'px';
+  });
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+};
+
+function updateDate() {
+  const now = new Date();
+  document.getElementById('dateBadge').textContent =
+    now.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' }).toUpperCase();
+}
+
+// ---- TABS ----
+function switchTab(tab) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('view-' + tab).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ---- TASKS ----
+function addTask(title, priority = 'medium', tag = 'general') {
+  tasks.push({ id: taskId++, title, priority, tag, done: false });
+  renderTasks();
+  updateStats();
+}
+
+function toggleTask(id) {
+  const t = tasks.find(t => t.id === id);
+  if (t) { t.done = !t.done; renderTasks(); updateStats(); }
+}
+
+function deleteTask(id) {
+  tasks = tasks.filter(t => t.id !== id);
+  renderTasks();
+  updateStats();
+}
+
+function setFilter(f, btn) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTasks();
+}
+
+function getFilteredTasks() {
+  switch (activeFilter) {
+    case 'pending': return tasks.filter(t => !t.done);
+    case 'done': return tasks.filter(t => t.done);
+    case 'high': return tasks.filter(t => t.priority === 'high' && !t.done);
+    case 'medium': return tasks.filter(t => t.priority === 'medium' && !t.done);
+    case 'low': return tasks.filter(t => t.priority === 'low' && !t.done);
+    default: return tasks;
+  }
+}
+
+function renderTasks() {
+  const list = document.getElementById('taskList');
+  const filtered = getFilteredTasks();
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="empty">No tasks here.<br>Chat with AXIS or add below.</div>';
+    return;
+  }
+  list.innerHTML = filtered.map(t => `
+    <div class="task-item">
+      <div class="task-check ${t.done?'done':''}" onclick="toggleTask(${t.id})"></div>
+      <div class="task-content">
+        <div class="task-title ${t.done?'done':''}">${esc(t.title)}</div>
+        <div class="task-meta">
+          <div class="priority-dot ${t.priority}"></div>
+          <span class="task-tag">${esc(t.tag)} · ${t.priority}</span>
+        </div>
+      </div>
+      <button class="task-del" onclick="deleteTask(${t.id})">✕</button>
+    </div>
+  `).join('');
+}
+
+function updateStats() {
+  const total = tasks.length;
+  const done = tasks.filter(t => t.done).length;
+  const high = tasks.filter(t => t.priority === 'high' && !t.done).length;
+  const pending = total - done;
+  const pct = total > 0 ? Math.round((done/total)*100) : 0;
+  document.getElementById('sTotal').textContent = total;
+  document.getElementById('sDone').textContent = done;
+  document.getElementById('sHigh').textContent = high;
+  document.getElementById('sPending').textContent = pending;
+  document.getElementById('pctLabel').textContent = pct + '%';
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function addTaskManual() {
+  const input = document.getElementById('newTaskInput');
+  const val = input.value.trim();
+  if (!val) return;
+  const priority = document.getElementById('prioritySel').value;
+  addTask(val, priority);
+  input.value = '';
+  showNotif('Task added ✓');
+}
+
+// ---- CHAT ----
+function appendMsg(role, html) {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  div.innerHTML = `<div class="avatar ${role}">${role==='ai'?'AX':'MO'}</div><div class="bubble">${html}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function showThinking() {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'message ai'; div.id = 'thinkMsg';
+  div.innerHTML = `<div class="avatar ai">AX</div><div class="bubble"><div class="thinking"><span></span><span></span><span></span></div></div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function removeThinking() {
+  const el = document.getElementById('thinkMsg');
+  if (el) el.remove();
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function parseNewTasks(text) {
+  const m = text.match(/\[\[TASKS:\s*(\[.*?\])\]\]/s);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch { return null; }
+}
+
+function cleanText(text) {
+  return text.replace(/\[\[TASKS:.*?\]\]/gs,'').replace(/\n{3,}/g,'\n\n').trim();
+}
+
+async function sendMessage() {
+  if (isThinking) return;
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  input.value = ''; input.style.height = 'auto';
+  appendMsg('user', esc(text));
+  conversationHistory.push({ role:'user', content: text });
+
+  isThinking = true;
+  document.getElementById('sendBtn').disabled = true;
+  showThinking();
+
+  const taskCtx = tasks.length > 0
+    ? `\n\nCurrent tasks (${tasks.length} total, ${tasks.filter(t=>t.done).length} done):\n` +
+      tasks.map(t => `- [${t.done?'✓':'○'}] ${t.title} (${t.priority}, ${t.tag})`).join('\n')
+    : '\n\nNo tasks in list yet.';
+
+  const msgs = [...conversationHistory.slice(-10)];
+  msgs[msgs.length-1] = { role:'user', content: text + taskCtx };
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        system:SYSTEM_PROMPT,
+        messages: msgs
+      })
+    });
+    const data = await res.json();
+    const raw = data.content?.[0]?.text || 'Sorry, I had an issue responding.';
+    const newTasks = parseNewTasks(raw);
+    const display = cleanText(raw);
+
+    removeThinking();
+    appendMsg('ai', display.replace(/\n/g,'<br>'));
+    conversationHistory.push({ role:'assistant', content:raw });
+
+    if (newTasks?.length) {
+      newTasks.forEach(t => addTask(t.title, t.priority||'medium', t.tag||'general'));
+      showNotif(`✓ ${newTasks.length} task${newTasks.length>1?'s':''} added`);
+    }
+  } catch(err) {
+    removeThinking();
+    appendMsg('ai', 'Connection error. Please try again.');
+  }
+
+  isThinking = false;
+  document.getElementById('sendBtn').disabled = false;
+}
+
+function quickSend(text) {
+  document.getElementById('chatInput').value = text;
+  sendMessage();
+}
+
+// ---- NOTIFICATION ----
+function showNotif(msg) {
+  const el = document.getElementById('notif');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>
